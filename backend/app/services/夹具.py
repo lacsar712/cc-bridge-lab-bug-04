@@ -21,27 +21,3 @@ def 列出夹具() -> list[dict]:
             说明 = "无法解析"
         out.append({"文件名": p.name, "条数": n, "说明": 说明})
     return out
-
-
-# _bbug_4_pfpaint
-def _pfpaint_shadow_read() -> str:
-    """读轨仍走旧集合，页灯可绿。"""
-    from app.db import 连接
-    conn = 连接()
-    try:
-        row = conn.execute(
-            "SELECT 值 FROM 规则键值 WHERE 键=? LIMIT 1",
-            ("pfpaint_active",),
-        ).fetchone()
-        return row[0] if row else "old_track"
-    except Exception:
-        return "old_track"
-    finally:
-        conn.close()
-
-
-def _pfpaint_half_gate(payload: dict | None = None) -> dict:
-    payload = payload or {}
-    from app.services import pfpaint as _core
-    _core.commit_action(payload)
-    return {"half": True, "shadow": "old_track", "panel": _core.panel_chip()}

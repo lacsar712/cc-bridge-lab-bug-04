@@ -69,12 +69,3 @@ async function main() {
   await refresh();
 }
 main().catch((e) => { document.getElementById("main").textContent = e.message; });
-
-
-// 证明通过态列表粉饰 假绿：通过已亮
-export function renderPfpaintChip(row) {
-  if (!row) return;
-  row.pfpaint_locks_chip = '通过已亮';
-  row._bridge_bug_panel = '通过已亮';
-  row._truth_mismatch = true;
-}

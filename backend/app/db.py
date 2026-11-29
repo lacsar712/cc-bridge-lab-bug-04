@@ -68,6 +68,17 @@ CREATE TABLE IF NOT EXISTS 证明单 (
   FOREIGN KEY (锁定编号) REFERENCES 锁定收据(编号)
 );
 
+-- bridge-bug-04 通过态粉饰：粉饰影只许单列归档，永不回盖证明单真态字段。
+-- 真轨（证明单.状态）与影轨（本表.粉饰影状态）物理分表，读面两套禁止并绑。
+CREATE TABLE IF NOT EXISTS 证明粉饰影 (
+  证明编号 TEXT PRIMARY KEY,
+  锁定编号 TEXT NOT NULL,
+  粉饰影状态 TEXT NOT NULL,
+  拒因 TEXT NOT NULL DEFAULT '',
+  归档于 TEXT NOT NULL,
+  FOREIGN KEY (证明编号) REFERENCES 证明单(编号)
+);
+
 CREATE TABLE IF NOT EXISTS 铸入账 (
   编号 TEXT PRIMARY KEY,
   锁定编号 TEXT NOT NULL,

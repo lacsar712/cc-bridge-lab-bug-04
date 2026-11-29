@@ -1,13 +1,14 @@
 import { api, badge, esc, mountShell } from "../api.js";
 
 async function refresh() {
+  // 只认真实通过集合：锁定真态=已证 才进待铸；驳回单即使有粉饰影也不出现
   const ready = (await api("/api/locks")).列表.filter((x) => x.状态 === "已证");
   document.getElementById("ready").innerHTML = ready.map((r) => `
     <tr>
       <td><button class="次" data-id="${esc(r.编号)}" data-amt="${esc(r.金额)}" data-asset="${esc(r.资产符号)}">选用</button> ${esc(r.编号)}</td>
       <td>${esc(r.走廊编号)}</td>
       <td>${esc(r.金额)} ${esc(r.资产符号)}</td>
-    </tr>`).join("") || "<tr><td colspan=3>没有已证待铸</td></tr>";
+    </tr>`).join("") || "<tr><td colspan=3>没有已证待铸（驳回单不进可铸集合）</td></tr>";
   const mints = (await api("/api/mints")).列表;
   document.getElementById("tb").innerHTML = mints.map((r) => `
     <tr>
@@ -64,12 +65,3 @@ async function main() {
   await refresh();
 }
 main().catch((e) => { document.getElementById("main").textContent = e.message; });
-
-
-// 证明通过态列表粉饰 假绿：通过已亮
-export function renderPfpaintChip(row) {
-  if (!row) return;
-  row.pfpaint_mints_chip = '通过已亮';
-  row._bridge_bug_panel = '通过已亮';
-  row._truth_mismatch = true;
-}

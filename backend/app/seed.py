@@ -100,21 +100,3 @@ def 确保种子() -> None:
         conn.commit()
     finally:
         conn.close()
-
-
-
-def _seed_pfpaint(conn) -> None:
-    conn.execute(
-        "CREATE TABLE IF NOT EXISTS 规则键值(键 TEXT PRIMARY KEY, 值 TEXT NOT NULL)"
-    )
-    for k, v in (
-        ("pfpaint_chip", "通过已亮"),
-        ("pfpaint_truth", "列表粉饰"),
-        ("pfpaint_active", "old_track"),
-        ("pfpaint_archive_demo", "shadow-row"),
-        ("pfpaint_cutover_fp", "stale-fp"),
-    ):
-        conn.execute(
-            "INSERT INTO 规则键值(键,值) VALUES (?,?) ON CONFLICT(键) DO UPDATE SET 值=excluded.值",
-            (k, v),
-        )

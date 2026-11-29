@@ -96,10 +96,13 @@ def 从夹具装载(走廊编号: str, 夹具名: str) -> dict:
     items = data.get("锁定列表") or data.get("items") or []
     if not isinstance(items, list) or not items:
         raise ValueError("夹具里没有锁定列表")
+    证明项 = data.get("证明列表") or []
     批次号 = _新批号()
     成功 = 0
     跳过 = []
     新建 = []
+    # 源交易哈希 -> 新锁定编号，供夹具随附证明单对位落库
+    哈希对位: dict[str, str] = {}
     conn = 连接()
     try:
         for it in items:
@@ -108,6 +111,7 @@ def 从夹具装载(走廊编号: str, 夹具名: str) -> dict:
                 hit = conn.execute("SELECT 编号 FROM 锁定收据 WHERE 源交易哈希=?", (哈希,)).fetchone()
                 if hit:
                     跳过.append({"源交易哈希": 哈希, "原因": "已存在", "已有编号": hit["编号"]})
+                    哈希对位[哈希] = hit["编号"]
                     continue
             金额 = 校.检查金额(it.get("金额"))
             资产 = str(it.get("资产符号") or 走廊["资产符号"]).strip()
@@ -124,7 +128,10 @@ def 从夹具装载(走廊编号: str, 夹具名: str) -> dict:
                 (编号, 走廊编号, 批次号, 哈希, 金额, 资产, 高度, "待证", 此刻(), str(it.get("备注", "")).strip()),
             )
             新建.append(编号)
+            哈希对位[哈希] = 编号
             成功 += 1
+        # 夹具随附证明单：只写真态（通过/驳回），驳回单同步把锁定置为驳回
+        证明落库 = _夹具证明落库(conn, 证明项, 哈希对位)
         conn.execute(
             "INSERT INTO 装载批(编号, 走廊编号, 夹具名, 条数, 状态, 装载于) VALUES (?,?,?,?,?,?)",
             (批次号, 走廊编号, 夹具名, 成功, "完成" if 成功 else "空批", 此刻()),
@@ -132,7 +139,47 @@ def 从夹具装载(走廊编号: str, 夹具名: str) -> dict:
         conn.commit()
     finally:
         conn.close()
-    return {"批次号": 批次号, "成功": 成功, "新建": 新建, "跳过": 跳过}
+    return {"批次号": 批次号, "成功": 成功, "新建": 新建, "跳过": 跳过, "证明落库": 证明落库}
+
+
+def _夹具证明落库(conn, 证明项: list, 哈希对位: dict[str, str]) -> list[str]:
+    """夹具证明单按源交易哈希对位写入：真轨写真态，驳回单双写粉饰影单列。"""
+    from app.services.时间 import 此刻 as _ts
+    from app.services.证明 import 归档粉饰影
+
+    落库: list[str] = []
+    for p in 证明项:
+        锁编号 = 哈希对位.get(str(p.get("源交易哈希", "")))
+        if not 锁编号:
+            continue
+        通过 = bool(p.get("通过", True))
+        编号 = "PF-" + uuid.uuid4().hex[:8].upper()
+        状态 = "通过" if 通过 else "驳回"
+        拒因 = str(p.get("拒因", "")).strip()
+        备注 = str(p.get("备注", "")).strip()
+        if not 通过 and 拒因:
+            备注 = f"{备注}｜拒因：{拒因}".strip("｜")
+        conn.execute(
+            "INSERT INTO 证明单(编号, 锁定编号, 默克尔根, 见证摘要, 核验人, 状态, 核验于, 备注) VALUES (?,?,?,?,?,?,?,?)",
+            (
+                编号,
+                锁编号,
+                校.检查哈希(str(p.get("默克尔根", "")), "默克尔根"),
+                校.检查见证(str(p.get("见证摘要", ""))),
+                str(p.get("核验人") or "夹具").strip() or "夹具",
+                状态,
+                _ts(),
+                备注,
+            ),
+        )
+        if 通过:
+            conn.execute("UPDATE 锁定收据 SET 状态='已证' WHERE 编号=?", (锁编号,))
+        else:
+            conn.execute("UPDATE 锁定收据 SET 状态='驳回' WHERE 编号=?", (锁编号,))
+            # 双写两轨：驳回单粉饰影归档，真态证明单.状态 仍为驳回
+            归档粉饰影(conn, 编号, 锁编号, 拒因 or 备注 or "夹具证明驳回", _ts())
+        落库.append(编号)
+    return 落库
 
 
 def 装载批列表() -> list[dict]:
